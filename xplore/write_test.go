@@ -3,22 +3,29 @@ package xplore
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestWriteNoEscape(t *testing.T) {
 	h, dir := setup(t, Config{AllowWrite: true})
-
 	do(t, "PUT", h.URL+share+"/film.mkv?cmd=rename&n=/../stolen.mkv", "")
 	do(t, "PUT", h.URL+share+"/film.mkv?cmd=rename&n="+share+"/..%5cstolen.mkv", "")
 	do(t, "DELETE", h.URL+share+"?cmd=delete", "")
 	do(t, "DELETE", h.URL+share+"/..%5csecret.txt?cmd=delete", "")
-	if _, err := os.Stat(filepath.Join(dir, "film.mkv")); err != nil {
-		t.Error(err)
+	// A backslash is an ordinary name character outside Windows, so the second
+	// rename may succeed there, but only within the share.
+	var outside []string
+	items, _ := os.ReadDir(filepath.Dir(dir))
+	for _, it := range items {
+		outside = append(outside, it.Name())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "..", "secret.txt")); err != nil {
-		t.Error(err)
+	if want := []string{"secret.txt", filepath.Base(dir)}; !slices.Equal(outside, want) {
+		t.Errorf("next to the share: %q, want %q", outside, want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sub", "deep")); err != nil {
+		t.Error("share contents deleted:", err)
 	}
 }
 
