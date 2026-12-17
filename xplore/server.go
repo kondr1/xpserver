@@ -22,11 +22,12 @@ const DefaultPort = 1111
 
 // Config describes what is shared and how.
 type Config struct {
-	Dir      string   // shared directory
-	Name     string   // device name shown to clients; host name if empty
-	Password string   // no password if empty
-	AllowIPs []string // client addresses to accept; everyone if empty
-	Log      func(format string, args ...any)
+	Dir        string   // shared directory
+	Name       string   // device name shown to clients; host name if empty
+	Password   string   // no password if empty
+	AllowWrite bool     // permit upload, rename, delete
+	AllowIPs   []string // client addresses to accept; everyone if empty
+	Log        func(format string, args ...any)
 }
 
 // Server is an http.Handler. Close it to release the shared directory.
@@ -131,6 +132,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, q url.Values) {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		s.read(w, r, q, cmd, rel, inShare)
+	case http.MethodPost, http.MethodPut, http.MethodDelete:
+		if !s.cfg.AllowWrite {
+			writeJSON(w, http.StatusForbidden, object{"ok": false, "err": "Read only"})
+			return
+		}
+		if !inShare || rel == "." {
+			writeJSON(w, http.StatusForbidden, object{"ok": false, "err": "Not allowed here"})
+			return
+		}
+		s.write(w, r, q, cmd, rel)
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}

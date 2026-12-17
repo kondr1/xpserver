@@ -40,14 +40,14 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, q url.Values, cmd,
 				Label: s.share, Mount: "/" + s.share, SpaceTotal: total, SpaceFree: free}},
 			"device_name": s.cfg.Name,
 			"device_uuid": s.uuid,
-			"read_only":   true,
+			"read_only":   !s.cfg.AllowWrite,
 		})
 	case "list":
 		files := []entry{}
 		if inShare {
 			files = s.list(rel, q.Get("filter") == "dirs")
 		}
-		res := object{"files": files, "read_only": true}
+		res := object{"files": files, "read_only": !s.cfg.AllowWrite}
 		if len(files) == 0 {
 			res["empty"] = true
 		}
