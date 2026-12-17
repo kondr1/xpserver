@@ -6,7 +6,7 @@ The computer shows up in X-plore's WiFi file access, next to other devices
 running X-plore, with no app-side setup.
 
 This is an unofficial project, not affiliated with or endorsed by Lonely Cat
-Games.
+Games. See [Legal](#legal).
 
 ## Features
 
@@ -28,7 +28,7 @@ The binaries are not signed, so Windows may show a SmartScreen warning.
 ## Use
 
 1. Start `xpserver-gui`, choose a folder and press the start button. The window
-   is currently in Russian only.
+   speaks English, Russian and Uzbek and follows the system language at first.
 2. Allow the program through the firewall if the system asks.
 3. In X-plore, open WiFi file access and scan the network.
 
@@ -103,3 +103,20 @@ In listings `t` is the entry type: 0 volume, 1 folder, 2 file.
 The password is sent as the first six bytes of its MD5 XORed with the next six,
 in hex. Browsers pass it in the `pass` parameter, the Android app as the password
 of HTTP Basic credentials.
+
+## Legal
+
+X-plore, its name and everything in the application belong to Lonely Cat Games.
+This project claims no rights to any of it, contains none of its code or
+artwork, and uses the name only to say what it is compatible with. It is a hobby
+project with no commercial purpose, and it complements the application rather
+than replacing it: you still need X-plore, and if you like it, please support its
+authors.
+
+To Lonely Cat Games: if anything here bothers you, please
+[open an issue](https://github.com/kondr1/xpserver/issues). I will gladly change
+it or take the project down. You are also welcome to use any of this code.
+
+The code of this project is available under the [0BSD license](LICENSE): do
+whatever you like with it, no conditions attached. Release archives include the
+licenses of the libraries they are built with.
