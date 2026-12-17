@@ -22,6 +22,9 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./xplore ./cmd/xpserver
       - run: go test ./xplore
+      - name: Check the window # needs no system libraries on Windows
+        if: runner.os == 'Windows'
+        run: go vet ./cmd/xpserver-gui && go test ./cmd/xpserver-gui
 
   build:
     needs: test
@@ -52,8 +55,20 @@ jobs:
           go build -trimpath -ldflags "-s -w -H windowsgui" -o out/windows/ ./cmd/xpserver-gui
       - name: Package
         run: |
-          cp README.md out/linux/
-          cp README.md out/windows/
+          {
+            echo "=== Go"
+            cat "$(go env GOROOT)/LICENSE"
+            for os in linux windows; do
+              GOOS=$os CGO_ENABLED=1 go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/...
+            done | sort -u | while read -r module dir; do
+              printf '\n=== %s\n' "$module"
+              cat "$dir"/LICENSE*
+            done
+          } > THIRD_PARTY_LICENSES.txt
+          grep '^===' THIRD_PARTY_LICENSES.txt
+          for d in out/linux out/windows; do
+            cp README.md LICENSE THIRD_PARTY_LICENSES.txt "$d/"
+          done
           tar -C out/linux -czf dist/xpserver-linux-amd64.tar.gz .
           (cd out/windows && zip -q ../../dist/xpserver-windows-amd64.zip *)
           (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
