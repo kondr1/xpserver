@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./xplore ./cmd/xpserver
+      - run: go test ./xplore
+
+  build:
+    needs: test
+    # The oldest available image keeps the Linux window usable on older systems.
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write # publish releases
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install Gio dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc pkg-config \
+            libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev \
+            libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
+      - name: Build
+        run: |
+          mkdir -p out/linux out/windows dist
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o out/linux/ ./cmd/xpserver
+          CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o out/linux/ ./cmd/xpserver-gui
+          export GOOS=windows CGO_ENABLED=0
+          go build -trimpath -ldflags "-s -w" -o out/windows/ ./cmd/xpserver
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o out/windows/ ./cmd/xpserver-gui
+      - name: Package
+        run: |
+          cp README.md out/linux/
+          cp README.md out/windows/
+          tar -C out/linux -czf dist/xpserver-linux-amd64.tar.gz .
+          (cd out/windows && zip -q ../../dist/xpserver-windows-amd64.zip *)
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
