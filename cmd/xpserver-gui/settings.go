@@ -16,6 +16,7 @@ type settings struct {
 	Allow string `json:"allow"`
 	Port  string `json:"port"`
 	Lang  string `json:"lang"`
+	Theme string `json:"theme,omitempty"` // "dark", "light" or empty to follow the system
 }
 
 func dataFile(name string) string {
@@ -42,6 +43,10 @@ func loadSettings() settings {
 		s.Lang = matchLanguage(systemLocale())
 	}
 	return s
+}
+
+func (s settings) dark() bool {
+	return s.Theme == "dark" || s.Theme == "" && systemDark()
 }
 
 func (s settings) save() error {

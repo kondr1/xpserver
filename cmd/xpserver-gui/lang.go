@@ -26,6 +26,10 @@ type texts struct {
 	BadIP        string // address
 	LogStarted   string // port, addresses
 	LogNotSaved  string // message
+	DarkTheme    string
+	Hide         string
+	Open         string
+	Quit         string
 }
 
 var languages = []string{"en", "ru", "uz"}
@@ -54,6 +58,10 @@ var translations = map[string]*texts{
 		BadIP:        "%q is not an IP address",
 		LogStarted:   "started, port %d, all addresses: %s",
 		LogNotSaved:  "settings were not saved: %v",
+		DarkTheme:    "Dark theme",
+		Hide:         "Hide to tray",
+		Open:         "Open",
+		Quit:         "Quit",
 	},
 	"ru": {
 		Name:         "Русский",
@@ -78,6 +86,10 @@ var translations = map[string]*texts{
 		BadIP:        "%q не похоже на IP-адрес",
 		LogStarted:   "запущен, порт %d, все адреса: %s",
 		LogNotSaved:  "настройки не сохранились: %v",
+		DarkTheme:    "Тёмная тема",
+		Hide:         "Свернуть в трей",
+		Open:         "Открыть",
+		Quit:         "Выйти",
 	},
 	"uz": {
 		Name:         "Oʻzbekcha",
@@ -102,6 +114,10 @@ var translations = map[string]*texts{
 		BadIP:        "%q IP manzilga oʻxshamaydi",
 		LogStarted:   "ishga tushdi, port %d, barcha manzillar: %s",
 		LogNotSaved:  "sozlamalar saqlanmadi: %v",
+		DarkTheme:    "Qorongʻi mavzu",
+		Hide:         "Treyga yashirish",
+		Open:         "Ochish",
+		Quit:         "Chiqish",
 	},
 }
 

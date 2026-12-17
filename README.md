@@ -28,7 +28,9 @@ The binaries are not signed, so Windows may show a SmartScreen warning.
 ## Use
 
 1. Start `xpserver-gui`, choose a folder and press the start button. The window
-   speaks English, Russian and Uzbek and follows the system language at first.
+   speaks English, Russian and Uzbek, has a light and a dark theme, and follows
+   the system settings at first. It can hide to the tray and keep sharing;
+   closing it stops the server.
 2. Allow the program through the firewall if the system asks.
 3. In X-plore, open WiFi file access and scan the network.
 
@@ -67,6 +69,8 @@ Deleted files do not go to the recycle bin.
   does not claim to have one, so the Android device needs it.
 - File icons and thumbnails are not provided.
 - The browser client built into X-plore is not included.
+- On Linux the window can hide only if the desktop shows tray icons; GNOME needs
+  an extension for that.
 
 ## Build
 

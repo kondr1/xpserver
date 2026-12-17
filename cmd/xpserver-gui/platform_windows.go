@@ -4,6 +4,8 @@ import (
 	"runtime"
 	"syscall"
 	"unsafe"
+
+	"gioui.org/app"
 )
 
 var (
@@ -19,6 +21,8 @@ var (
 	coTaskMemFree     = ole32.NewProc("CoTaskMemFree")
 	foregroundWindow  = user32.NewProc("GetForegroundWindow")
 	uiLanguages       = kernel.NewProc("GetUserPreferredUILanguages")
+	regGetValue       = syscall.NewLazyDLL("advapi32.dll").NewProc("RegGetValueW")
+	setWindowAttr     = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	bifReturnOnlyDirs = uint32(0x1)
 	bifNewDialogStyle = uint32(0x40)
 )
@@ -67,4 +71,41 @@ func systemLocale() string {
 		return ""
 	}
 	return syscall.UTF16ToString(buf[:])
+}
+
+func systemDark() bool {
+	const (
+		currentUser = 0x80000001
+		typeDword   = 0x10
+	)
+	key, _ := syscall.UTF16PtrFromString(`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`)
+	name, _ := syscall.UTF16PtrFromString("AppsUseLightTheme")
+	var light uint32
+	size := uint32(unsafe.Sizeof(light))
+	code, _, _ := regGetValue.Call(currentUser, uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(name)), typeDword, 0,
+		uintptr(unsafe.Pointer(&light)), uintptr(unsafe.Pointer(&size)))
+	return code == 0 && light == 0
+}
+
+func trayAvailable() bool { return true }
+
+// titleBar colors the system title bar to match the theme.
+type titleBar struct{ window uintptr }
+
+func (t *titleBar) attach(e app.ViewEvent) {
+	t.window = 0
+	if v, ok := e.(app.Win32ViewEvent); ok {
+		t.window = v.HWND
+	}
+}
+
+func (t *titleBar) setDark(dark bool) {
+	const useImmersiveDarkMode = 20
+	var v int32
+	if dark {
+		v = 1
+	}
+	if t.window != 0 && setWindowAttr.Find() == nil {
+		setWindowAttr.Call(t.window, useImmersiveDarkMode, uintptr(unsafe.Pointer(&v)), unsafe.Sizeof(v))
+	}
 }
