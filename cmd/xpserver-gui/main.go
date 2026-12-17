@@ -36,10 +36,15 @@ type ui struct {
 	picked                 chan string
 	list                   widget.List
 
-	status  string
-	failed  bool
-	handler *xplore.Server
-	server  *http.Server
+	lang  string
+	tr    *texts
+	langs widget.Enum
+
+	addr      string // shown while running
+	boundPort int
+	err       string
+	handler   *xplore.Server
+	server    *http.Server
 
 	mu      sync.Mutex
 	lines   []string
@@ -59,11 +64,12 @@ func main() {
 	if *allow == "" {
 		*allow = saved.Allow
 	}
-	u := &ui{win: new(app.Window), theme: material.NewTheme(), status: "Сервер остановлен", picked: make(chan string, 1)}
+	u := &ui{win: new(app.Window), theme: material.NewTheme(), picked: make(chan string, 1)}
 	u.logFile, _ = os.Create(dataFile("server.log"))
 	for _, e := range []*widget.Editor{&u.dir, &u.pass, &u.allow, &u.port} {
 		e.SingleLine = true
 	}
+	u.setLang(saved.Lang)
 	u.pass.Mask = '•'
 	u.dir.SetText(*dir)
 	u.allow.SetText(*allow)
@@ -74,7 +80,7 @@ func main() {
 		u.start()
 	}
 	go func() {
-		u.win.Option(app.Title("Сервер для X-plore"), app.Size(unit.Dp(640), unit.Dp(680)), app.MinSize(unit.Dp(420), unit.Dp(480)))
+		u.win.Option(app.Title(u.tr.Title), app.Size(unit.Dp(640), unit.Dp(680)), app.MinSize(unit.Dp(420), unit.Dp(480)))
 		err := u.loop()
 		u.stop()
 		if err != nil {
@@ -100,9 +106,17 @@ func (u *ui) loop() error {
 					u.stop()
 				}
 			}
+			if u.langs.Update(gtx) {
+				u.setLang(u.langs.Value)
+				u.win.Option(app.Title(u.tr.Title))
+				s := loadSettings()
+				s.Lang = u.lang
+				u.save(s)
+			}
 			if u.browse.Clicked(gtx) {
+				title := u.tr.PickTitle
 				go func() {
-					if d := pickFolder(); d != "" {
+					if d := pickFolder(title); d != "" {
 						select {
 						case u.picked <- d:
 							u.win.Invalidate()
@@ -124,53 +138,70 @@ func (u *ui) loop() error {
 	}
 }
 
-func (u *ui) fail(err error) {
-	u.status, u.failed = "Ошибка: "+err.Error(), true
+func (u *ui) setLang(code string) {
+	u.lang, u.tr, u.langs.Value = code, translations[code], code
+	u.err = "" // it was worded in the previous language
+}
+
+func (u *ui) save(s settings) {
+	if err := s.save(); err != nil {
+		u.logf(u.tr.LogNotSaved, err)
+	}
+}
+
+func (u *ui) fail(msg string) { u.err = msg }
+
+func (u *ui) status() string {
+	switch {
+	case u.err != "":
+		return fmt.Sprintf(u.tr.Error, u.err)
+	case u.server != nil:
+		return fmt.Sprintf(u.tr.Running, u.addr, u.boundPort)
+	}
+	return u.tr.Stopped
 }
 
 func (u *ui) start() {
 	dir := strings.Trim(strings.TrimSpace(u.dir.Text()), `"`)
 	if dir == "" {
-		u.fail(fmt.Errorf("укажи папку"))
+		u.fail(u.tr.NoFolder)
 		return
 	}
 	port, err := strconv.Atoi(strings.TrimSpace(u.port.Text()))
 	if err != nil || port < 1 || port > 65535 {
-		u.fail(fmt.Errorf("порт должен быть числом от 1 до 65535"))
+		u.fail(u.tr.BadPort)
 		return
 	}
 	var ips []string
 	for _, a := range strings.FieldsFunc(u.allow.Text(), func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {
 		if net.ParseIP(a) == nil {
-			u.fail(fmt.Errorf("%q не похоже на IP-адрес", a))
+			u.fail(fmt.Sprintf(u.tr.BadIP, a))
 			return
 		}
 		ips = append(ips, a)
 	}
 	h, err := xplore.New(xplore.Config{Dir: dir, Password: u.pass.Text(), AllowWrite: u.write.Value, AllowIPs: ips, Log: u.logf})
 	if err != nil {
-		u.fail(err)
+		u.fail(err.Error())
 		return
 	}
 	l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
 	if err != nil {
 		h.Close()
-		u.fail(err)
+		u.fail(err.Error())
 		return
 	}
 	u.handler = h
 	u.server = &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	go u.server.Serve(l)
-	if err := (settings{Dir: dir, Allow: u.allow.Text(), Port: strconv.Itoa(port)}).save(); err != nil {
-		u.logf("настройки не сохранились: %v", err)
-	}
+	u.save(settings{Dir: dir, Allow: u.allow.Text(), Port: strconv.Itoa(port), Lang: u.lang})
 	all := strings.Join(xplore.LocalAddrs(), ", ")
 	addr := xplore.MainAddr()
 	if addr == "" {
 		addr = all
 	}
-	u.logf("запущен, порт %d, все адреса: %s", port, all)
-	u.status, u.failed = fmt.Sprintf("Работает: %s, порт %d", addr, port), false
+	u.logf(u.tr.LogStarted, port, all)
+	u.addr, u.boundPort, u.err = addr, port, ""
 }
 
 func (u *ui) stop() {
@@ -180,7 +211,7 @@ func (u *ui) stop() {
 	u.server.Close()
 	u.handler.Close()
 	u.server, u.handler = nil, nil
-	u.status, u.failed = "Сервер остановлен", false
+	u.err = ""
 }
 
 func (u *ui) logf(format string, args ...any) {
@@ -199,9 +230,9 @@ func (u *ui) logf(format string, args ...any) {
 
 func (u *ui) layout(gtx layout.Context) layout.Dimensions {
 	running := u.server != nil
-	label := "Запустить"
+	label := u.tr.Start
 	if running {
-		label = "Остановить"
+		label = u.tr.Stop
 	}
 	setting := func(w layout.Widget) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -213,29 +244,38 @@ func (u *ui) layout(gtx layout.Context) layout.Dimensions {
 	}
 	return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				var items []layout.FlexChild
+				for _, code := range languages {
+					items = append(items, layout.Rigid(material.RadioButton(u.theme, &u.langs, code, translations[code].Name).Layout))
+				}
+				return layout.Inset{Bottom: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{}.Layout(gtx, items...)
+				})
+			}),
 			setting(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.End}.Layout(gtx,
-					layout.Flexed(1, u.field("Папка", `например D:\Фильмы`, &u.dir)),
+					layout.Flexed(1, u.field(u.tr.Folder, u.tr.FolderHint, &u.dir)),
 					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-					layout.Rigid(material.Button(u.theme, &u.browse, "Выбрать…").Layout),
+					layout.Rigid(material.Button(u.theme, &u.browse, u.tr.Browse).Layout),
 				)
 			}),
-			setting(u.field("Пароль", "можно оставить пустым", &u.pass)),
+			setting(u.field(u.tr.Password, u.tr.PasswordHint, &u.pass)),
 			setting(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{}.Layout(gtx,
-					layout.Flexed(4, u.field("Кого пускать (IP через запятую)", "пусто: всех в сети", &u.allow)),
+					layout.Flexed(4, u.field(u.tr.Clients, u.tr.ClientsHint, &u.allow)),
 					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-					layout.Flexed(1, u.field("Порт", "1111", &u.port)),
+					layout.Flexed(1, u.field(u.tr.Port, "1111", &u.port)),
 				)
 			}),
-			setting(material.CheckBox(u.theme, &u.write, "Разрешить загрузку, переименование и удаление").Layout),
+			setting(material.CheckBox(u.theme, &u.write, u.tr.AllowWrite).Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return material.Button(u.theme, &u.toggle, label).Layout(gtx)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				l := material.Body1(u.theme, u.status)
-				if u.failed {
+				l := material.Body1(u.theme, u.status())
+				if u.err != "" {
 					l.Color = color.NRGBA{R: 0xb0, G: 0x00, B: 0x20, A: 0xff}
 				}
 				return layout.Inset{Top: unit.Dp(12), Bottom: unit.Dp(8)}.Layout(gtx, l.Layout)

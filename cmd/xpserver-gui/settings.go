@@ -15,6 +15,7 @@ type settings struct {
 	Dir   string `json:"dir"`
 	Allow string `json:"allow"`
 	Port  string `json:"port"`
+	Lang  string `json:"lang"`
 }
 
 func dataFile(name string) string {
@@ -36,6 +37,9 @@ func loadSettings() settings {
 	}
 	if s.Port == "" {
 		s.Port = strconv.Itoa(xplore.DefaultPort)
+	}
+	if translations[s.Lang] == nil {
+		s.Lang = matchLanguage(systemLocale())
 	}
 	return s
 }
